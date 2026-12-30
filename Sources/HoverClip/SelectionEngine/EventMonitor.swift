@@ -227,7 +227,7 @@ public final class EventMonitor {
                 mouseLocationAppKit: endAppKit,
                 mouseDownPointCG: start,
                 modifierFlags: flags,
-                highConfidenceTextGesture: dragDist < 900
+                highConfidenceTextGesture: dragDist < 2400
             ))
         } else if flags.contains(.maskShift) && dragDist < 8 {
             onSelectionGesture?(SelectionGestureEvent(
@@ -235,7 +235,7 @@ public final class EventMonitor {
                 mouseLocationAppKit: endAppKit,
                 mouseDownPointCG: start,
                 modifierFlags: flags,
-                highConfidenceTextGesture: false
+                highConfidenceTextGesture: true
             ))
         }
     }

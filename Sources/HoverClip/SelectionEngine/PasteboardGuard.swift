@@ -36,18 +36,27 @@ public final class PasteboardGuard {
                 var reps: [(NSPasteboard.PasteboardType, Data)] = []
                 for type in item.types {
                     if type == hoverClipMarkerType { continue }
+                    // Secondary / promised app-private flavors (e.g. WPS / Word / Chrome internal types)
+                    // may return nil on read; skip unreadable secondary flavors instead of aborting snapshot.
                     guard let data = item.data(forType: type) else {
+                        continue
+                    }
+                    if totalBytes + data.count > maxSnapshotBytes {
+                        // Skip oversized binary blob flavors while preserving text/standard flavors if already captured
+                        if reps.isEmpty {
+                            return Snapshot(items: [], changeCount: pb.changeCount, isComplete: false)
+                        }
                         complete = false
                         continue
                     }
                     totalBytes += data.count
-                    if totalBytes > maxSnapshotBytes {
-                        return Snapshot(items: [], changeCount: pb.changeCount, isComplete: false)
-                    }
                     reps.append((type, data))
                 }
                 if !reps.isEmpty {
                     saved.append(SnapshotItem(orderedRepresentations: reps))
+                } else if !item.types.isEmpty {
+                    // Entire item had no readable representations at all
+                    complete = false
                 }
             }
         }

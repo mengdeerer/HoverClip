@@ -193,6 +193,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         AppRule(bundleIdentifier: "com.bytedance.feishu", appName: "飞书", triggerMode: .microIcon, preferredPosition: .below, nativePopupStrategy: .autoMergeOrDock, allowPasteboardFallback: true, verticalOffset: 6),
         AppRule(bundleIdentifier: "md.obsidian", appName: "Obsidian", triggerMode: .microIcon, preferredPosition: .below, nativePopupStrategy: .autoMergeOrDock, allowPasteboardFallback: true, verticalOffset: 4),
         AppRule(bundleIdentifier: "com.microsoft.Word", appName: "Microsoft Word", triggerMode: .microIcon, preferredPosition: .below, nativePopupStrategy: .autoMergeOrDock, allowPasteboardFallback: true, verticalOffset: 8),
+        AppRule(bundleIdentifier: "com.kingsoft.wpsoffice.mac", appName: "WPS Office", triggerMode: .microIcon, preferredPosition: .above, nativePopupStrategy: .dockCompanion, allowPasteboardFallback: true, verticalOffset: 6),
         AppRule(bundleIdentifier: "com.apple.Terminal", appName: "终端", triggerMode: .hotkeyOnly, preferredPosition: .below, nativePopupStrategy: .avoidOnly, allowPasteboardFallback: false),
         AppRule(bundleIdentifier: "com.googlecode.iterm2", appName: "iTerm2", triggerMode: .hotkeyOnly, preferredPosition: .below, nativePopupStrategy: .avoidOnly, allowPasteboardFallback: false),
         AppRule(bundleIdentifier: "com.mitchellh.ghostty", appName: "Ghostty", triggerMode: .hotkeyOnly, preferredPosition: .below, nativePopupStrategy: .avoidOnly, allowPasteboardFallback: false)

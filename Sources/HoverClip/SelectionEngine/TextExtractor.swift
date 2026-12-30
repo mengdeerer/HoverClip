@@ -84,7 +84,18 @@ public actor TextExtractor {
         "AXTitleBar", "AXScrollBar", "AXValueIndicator", "AXGrowArea",
         "AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton",
         "AXMenuBar", "AXMenuBarItem", "AXMenuItem", "AXDockItem",
-        "AXSlider", "AXSplitter", "AXToolbar", "AXTabGroup"
+        "AXSlider", "AXSplitter", "AXToolbar", "AXTabButton"
+    ]
+
+    /// Qt / custom-canvas office & PDF apps that do not expose AXSelectedText and should jump
+    /// straight to L3 pasteboard fallback without wasting L2 Electron wake-up retries.
+    private static let directPasteboardFallbackBundles: Set<String> = [
+        "com.kingsoft.wpsoffice.mac",
+        "com.microsoft.Word",
+        "com.microsoft.Excel",
+        "com.microsoft.Powerpoint",
+        "com.adobe.Reader",
+        "com.adobe.Acrobat.Pro"
     ]
 
     public init() {}
@@ -154,9 +165,9 @@ public actor TextExtractor {
         AXUIElementSetMessagingTimeout(appElement, Self.axMessagingTimeoutSec)
 
         // L1: Direct AX read first (no unnecessary AX mutations before trying read!)
+        let skipL2ForCanvasApp = Self.directPasteboardFallbackBundles.contains(target.bundleID)
         switch readSelectionViaAX(appElement: appElement, expectedPID: target.pid) {
         case .forbiddenSecureField:
-            // Hard privacy stop: never wake AX or trigger Cmd+C on secure password fields!
             return nil
 
         case .found(let hit):
@@ -179,65 +190,65 @@ public actor TextExtractor {
                 timestamp: Date()
             )
 
-        case .notFound:
-            break
-        }
-
-        // L2: Electron / Chromium AX wake-up (rate-limited per PID) + short async retries
-        if allowElectronWakeup && !Task.isCancelled {
-            let isKnownElectron = Self.chromiumElectronBundlePrefixes.contains { target.bundleID.hasPrefix($0) }
-            let now = ProcessInfo.processInfo.systemUptime
-            let lastWake = axWakeTimestamps[target.pid] ?? 0
-            if isKnownElectron && (now - lastWake > 30.0) {
-                AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-                AXUIElementSetAttributeValue(appElement, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
-                axWakeTimestamps[target.pid] = now
+        case .notFound(let axUnsupported):
+            if axUnsupported && !Self.chromiumElectronBundlePrefixes.contains(where: { target.bundleID.hasPrefix($0) }) {
+                // Non-Electron Qt/Canvas app explicitly reports AXSelectedText unsupported -> jump straight to L3
+                break
             }
+            if !skipL2ForCanvasApp && allowElectronWakeup && !Task.isCancelled {
+                let isKnownElectron = Self.chromiumElectronBundlePrefixes.contains { target.bundleID.hasPrefix($0) }
+                let now = ProcessInfo.processInfo.systemUptime
+                let lastWake = axWakeTimestamps[target.pid] ?? 0
+                if isKnownElectron && (now - lastWake > 30.0) {
+                    AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+                    AXUIElementSetAttributeValue(appElement, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+                    axWakeTimestamps[target.pid] = now
+                }
 
-            for delayNs in [UInt64(35_000_000), UInt64(80_000_000)] {
-                if Task.isCancelled { return nil }
-                try? await Task.sleep(nanoseconds: delayNs)
-                if Task.isCancelled { return nil }
+                for delayNs in [UInt64(35_000_000), UInt64(80_000_000)] {
+                    if Task.isCancelled { return nil }
+                    try? await Task.sleep(nanoseconds: delayNs)
+                    if Task.isCancelled { return nil }
 
-                switch readSelectionViaAX(appElement: appElement, expectedPID: target.pid) {
-                case .forbiddenSecureField:
-                    return nil
-                case .found(let hit):
-                    let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000.0
-                    let capabilities = inspectCapabilities(appElement: appElement, focusedElement: hit.focusedElement, bundleID: target.bundleID)
-                    return SelectionContext(
-                        text: hit.text,
-                        html: nil,
-                        selectionRect: hit.rectAppKit,
-                        mouseLocation: mouseLocationAppKit,
-                        appName: target.appName,
-                        bundleIdentifier: target.bundleID,
-                        pid: target.pid,
-                        isEditable: capabilities.isEditable,
-                        supportsFormatting: capabilities.supportsFormatting,
-                        browserURL: capabilities.browserURL,
-                        extractionMethod: .accessibilityElectronWakeup,
-                        extractionTimeMs: elapsed,
-                        triggerReason: triggerReason,
-                        timestamp: Date()
-                    )
-                case .notFound:
-                    continue
+                    switch readSelectionViaAX(appElement: appElement, expectedPID: target.pid) {
+                    case .forbiddenSecureField:
+                        return nil
+                    case .found(let hit):
+                        let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000.0
+                        let capabilities = inspectCapabilities(appElement: appElement, focusedElement: hit.focusedElement, bundleID: target.bundleID)
+                        return SelectionContext(
+                            text: hit.text,
+                            html: nil,
+                            selectionRect: hit.rectAppKit,
+                            mouseLocation: mouseLocationAppKit,
+                            appName: target.appName,
+                            bundleIdentifier: target.bundleID,
+                            pid: target.pid,
+                            isEditable: capabilities.isEditable,
+                            supportsFormatting: capabilities.supportsFormatting,
+                            browserURL: capabilities.browserURL,
+                            extractionMethod: .accessibilityElectronWakeup,
+                            extractionTimeMs: elapsed,
+                            triggerReason: triggerReason,
+                            timestamp: Date()
+                        )
+                    case .notFound:
+                        continue
+                    }
                 }
             }
         }
 
         if Task.isCancelled { return nil }
 
-        // L3: Silent Cmd+C fallback (only when allowed, high confidence, not a secure field, and Copy menu is not disabled)
+        // L3: Silent Cmd+C fallback (generous 320ms poll window for heavy rich-text apps like WPS/Word)
         if allowPasteboardFallback && highConfidenceTextGesture {
-            // Re-verify focused element isn't a secure field right before fallback
             if isFocusedSecureField(appElement: appElement, expectedPID: target.pid) {
                 return nil
             }
             let copyAvail = isCopyMenuEnabled(appElement: appElement)
             if copyAvail != .explicitlyDisabled {
-                let copied = await PasteboardGuard.silentCopySelectedText(expectedPID: target.pid, timeoutMs: 140)
+                let copied = await PasteboardGuard.silentCopySelectedText(expectedPID: target.pid, timeoutMs: 320)
                 if Task.isCancelled { return nil }
                 if let text = copied.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let elapsed = (CFAbsoluteTimeGetCurrent() - startTime) * 1000.0
@@ -279,7 +290,7 @@ public actor TextExtractor {
     private enum AXReadResult {
         case found(AXSelectionHit)
         case forbiddenSecureField
-        case notFound
+        case notFound(axUnsupported: Bool)
     }
 
     private func getFocusedElement(appElement: AXUIElement, expectedPID: pid_t) -> AXUIElement? {
@@ -316,7 +327,7 @@ public actor TextExtractor {
 
     private func readSelectionViaAX(appElement: AXUIElement, expectedPID: pid_t) -> AXReadResult {
         guard let focused = getFocusedElement(appElement: appElement, expectedPID: expectedPID) else {
-            return .notFound
+            return .notFound(axUnsupported: false)
         }
 
         if let role = copyStringAttribute(focused, kAXRoleAttribute as CFString), role == "AXSecureTextField" {
@@ -326,7 +337,10 @@ public actor TextExtractor {
             return .forbiddenSecureField
         }
 
-        if let selected = copyStringAttribute(focused, kAXSelectedTextAttribute as CFString),
+        var selectedVal: AnyObject?
+        let selStatus = AXUIElementCopyAttributeValue(focused, kAXSelectedTextAttribute as CFString, &selectedVal)
+        if selStatus == .success,
+           let selected = selectedVal as? String,
            !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let rect = getSelectedTextRectAppKit(element: focused)
             return .found(AXSelectionHit(text: selected, rectAppKit: rect, focusedElement: focused, usedRangeSlice: false))
@@ -344,7 +358,7 @@ public actor TextExtractor {
             }
         }
 
-        return .notFound
+        return .notFound(axUnsupported: selStatus == .attributeUnsupported)
     }
 
     private func getSelectedTextRectAppKit(element: AXUIElement) -> CGRect? {

@@ -78,43 +78,48 @@ public final class CollisionDetector: Sendable {
         let visible = screen.visibleFrame.insetBy(dx: 8, dy: 8)
         let extraOffset = settings.effectiveVerticalOffset(for: context.bundleIdentifier)
 
-        // Use valid selectionRect bottom edge if on the same screen, else mouse location
         let anchorX: CGFloat
         let anchorBottomY: CGFloat
+        let anchorTopY: CGFloat
         if let sel = context.selectionRect, screen.frame.intersects(sel) {
             anchorX = min(sel.maxX, context.mouseLocation.x + 80)
             anchorBottomY = min(sel.minY, context.mouseLocation.y)
+            anchorTopY = max(sel.maxY, context.mouseLocation.y)
         } else {
             anchorX = context.mouseLocation.x
             anchorBottomY = context.mouseLocation.y
+            anchorTopY = context.mouseLocation.y
         }
 
-        let candidates: [(String, CGRect)] = [
-            ("右下角默认", CGRect(
-                x: anchorX + 10,
-                y: anchorBottomY - iconSize.height - 8 - extraOffset,
-                width: iconSize.width,
-                height: iconSize.height
-            )),
-            ("左下角避让", CGRect(
-                x: anchorX - iconSize.width - 10,
-                y: anchorBottomY - iconSize.height - 8 - extraOffset,
-                width: iconSize.width,
-                height: iconSize.height
-            )),
-            ("下方下移避让", CGRect(
-                x: anchorX + 10,
-                y: anchorBottomY - iconSize.height - 48 - extraOffset,
-                width: iconSize.width,
-                height: iconSize.height
-            )),
-            ("右上方翻转", CGRect(
-                x: anchorX + 10,
-                y: (context.selectionRect?.maxY ?? context.mouseLocation.y) + 12,
-                width: iconSize.width,
-                height: iconSize.height
-            ))
-        ]
+        let bottomRight = ("右下角默认", CGRect(
+            x: anchorX + 10,
+            y: anchorBottomY - iconSize.height - 8 - extraOffset,
+            width: iconSize.width,
+            height: iconSize.height
+        ))
+        let bottomLeft = ("左下角避让", CGRect(
+            x: anchorX - iconSize.width - 10,
+            y: anchorBottomY - iconSize.height - 8 - extraOffset,
+            width: iconSize.width,
+            height: iconSize.height
+        ))
+        let belowOffset = ("下方下移避让", CGRect(
+            x: anchorX + 10,
+            y: anchorBottomY - iconSize.height - 48 - extraOffset,
+            width: iconSize.width,
+            height: iconSize.height
+        ))
+        let topRight = ("右上方", CGRect(
+            x: anchorX + 10,
+            y: anchorTopY + 10 + extraOffset,
+            width: iconSize.width,
+            height: iconSize.height
+        ))
+
+        let preferred = settings.effectivePosition(for: context.bundleIdentifier)
+        let candidates: [(String, CGRect)] = preferred == .above
+            ? [topRight, bottomRight, bottomLeft, belowOffset]
+            : [bottomRight, bottomLeft, belowOffset, topRight]
 
         let chosen = pickBestCandidate(candidates: candidates, obstacles: obstacles, visibleBounds: visible)
         let obsText = obstacles.isEmpty ? "无浮层遮挡" : "检测到 \(obstacles.count) 个附近浮层"

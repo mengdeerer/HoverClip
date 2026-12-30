@@ -139,7 +139,7 @@ public final class NativePopupMerger: Sendable {
             }
 
             guard cgRect.width >= 44, cgRect.width <= 720,
-                  cgRect.height >= 22, cgRect.height <= 110 else {
+                  cgRect.height >= 22, cgRect.height <= 165 else {
                 continue
             }
 
