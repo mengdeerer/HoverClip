@@ -38,7 +38,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             startAccessibilityPollTimer()
         } else {
             startEventMonitorWithStatus()
+            if !eventMonitor.isRunning {
+                openSettings()
+            }
         }
+    }
+
+    /// Ensures clicking HoverClip.app in /Applications, Finder, Spotlight or Raycast while already running
+    /// brings the Settings window to the front instead of silently doing nothing.
+    public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettings()
+        return true
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
@@ -435,6 +445,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc public func openSettings() {
         settingsWindowController.show()
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindowController.window?.makeKeyAndOrderFront(nil)
     }
 
     @objc private func quitApp() {

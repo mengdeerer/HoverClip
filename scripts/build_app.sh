@@ -88,3 +88,11 @@ codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"
 
 echo "[5/5] Done: ${APP_BUNDLE}"
+
+if [[ "${1:-}" == "--install" ]]; then
+  echo "Installing to /Applications/${APP_NAME}.app..."
+  pkill -x "$APP_NAME" 2>/dev/null || true
+  rm -rf "/Applications/${APP_NAME}.app"
+  cp -R "$APP_BUNDLE" "/Applications/${APP_NAME}.app"
+  echo "Installed: /Applications/${APP_NAME}.app"
+fi
