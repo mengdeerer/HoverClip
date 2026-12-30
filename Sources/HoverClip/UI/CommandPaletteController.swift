@@ -45,7 +45,7 @@ private struct CommandPaletteView: View {
             HStack(spacing: DesignTokens.spaceS) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("搜索动作或 PopClip 插件...", text: $query)
+                TextField("搜索动作或扩展...", text: $query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
                     .focused($searchFocused)

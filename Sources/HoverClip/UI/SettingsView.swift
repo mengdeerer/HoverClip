@@ -213,7 +213,7 @@ private struct ActionsSettingsPane: View {
 
     @State private var showSnippetSheet = false
     @State private var snippetInput = """
-    // #popclip
+    // #hoverclip
     // name: 转大写
     // icon: symbol:textformat.size.larger
     // after: paste-result
@@ -231,7 +231,7 @@ private struct ActionsSettingsPane: View {
 
             Section {
                 if extensionManager.extensions.isEmpty {
-                    Text("尚未安装扩展。开启同步即可自动载入本机 PopClip 插件，或导入 .popclipext 包。")
+                    Text("尚未安装扩展。点击右上角可手动导入 .hoverclipext / .popclipext 扩展包，或粘贴脚本片段。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -248,22 +248,19 @@ private struct ActionsSettingsPane: View {
                     Button("代码片段…") { showSnippetSheet = true }
                         .controlSize(.small)
                 }
-            }
-
-            Section {
-                Toggle("自动同步本机 PopClip 插件目录", isOn: $store.settings.syncPopClipDirectory)
-                    .onChange(of: store.settings.syncPopClipDirectory) { _, _ in
-                        extensionManager.reload()
-                    }
+            } footer: {
+                Text("扩展保存在 ~/Library/Application Support/HoverClip/Extensions，不会自动扫描其他应用目录。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 500, height: 480)
+        .frame(width: 500, height: 470)
         .sheet(isPresented: $showSnippetSheet) {
             VStack(alignment: .leading, spacing: DesignTokens.spaceM) {
-                Text("添加 #popclip 代码片段")
+                Text("添加扩展代码片段")
                     .font(.headline)
-                Text("支持 PopClip YAML、JavaScript (//)、Shell (#) 与 AppleScript (--) 片段。请仅安装可信来源脚本。")
+                Text("支持 YAML、JavaScript (//)、Shell (#) 与 AppleScript (--) 片段（兼容 #hoverclip / #popclip 头部）。请仅安装可信来源脚本。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -301,20 +298,31 @@ private struct ActionsSettingsPane: View {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
+        panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [
+            UTType(filenameExtension: "hoverclipext") ?? .folder,
             UTType(filenameExtension: "popclipext") ?? .folder,
             UTType(filenameExtension: "popclipextz") ?? .zip,
             .zip
         ]
-        panel.message = "选择可信的 .popclipext 文件夹或 .popclipextz 压缩包"
-        if panel.runModal() == .OK, let url = panel.url {
+        panel.message = "选择一个或多个可信的 .hoverclipext / .popclipext 扩展包"
+        if panel.runModal() == .OK, !panel.urls.isEmpty {
+            let urls = panel.urls
             Task {
-                do {
-                    let ext = try await extensionManager.installPackage(from: url)
-                    alertMessage = "已导入「\(ext.displayName)」"
-                } catch {
-                    alertMessage = error.localizedDescription
+                var importedNames: [String] = []
+                var lastError: String?
+                for url in urls {
+                    do {
+                        let ext = try await extensionManager.installPackage(from: url)
+                        importedNames.append(ext.displayName)
+                    } catch {
+                        lastError = error.localizedDescription
+                    }
+                }
+                if !importedNames.isEmpty {
+                    alertMessage = "已导入：\(importedNames.joined(separator: "、"))"
+                } else if let lastError {
+                    alertMessage = lastError
                 }
             }
         }

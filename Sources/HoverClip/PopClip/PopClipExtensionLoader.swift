@@ -24,22 +24,12 @@ public final class PopClipExtensionManager: ObservableObject {
         var loaded: [PopClipExtension] = []
         var seenIdentifiers: Set<String> = []
 
+        // Strictly scan only HoverClip's own Extensions directory (no unsolicited reading of other apps' folders)
         let localDir = SettingsStore.ownExtensionsDirectory
-        for ext in scanDirectory(localDir, source: .hoverClipLocal, orderPlist: nil) {
+        for ext in scanDirectory(localDir, source: .hoverClipLocal) {
             if !seenIdentifiers.contains(ext.identifier) {
                 loaded.append(ext)
                 seenIdentifiers.insert(ext.identifier)
-            }
-        }
-
-        if settings.syncPopClipDirectory {
-            let popClipDir = SettingsStore.popClipExtensionsDirectory
-            let orderPlist = readPopClipExtensionsPlist(in: popClipDir)
-            for ext in scanDirectory(popClipDir, source: .popClipSynced, orderPlist: orderPlist) {
-                if !seenIdentifiers.contains(ext.identifier) {
-                    loaded.append(ext)
-                    seenIdentifiers.insert(ext.identifier)
-                }
             }
         }
 
@@ -54,7 +44,7 @@ public final class PopClipExtensionManager: ObservableObject {
         }
 
         self.extensions = loaded
-        self.lastLoadSummary = "已加载 \(loaded.count) 个插件"
+        self.lastLoadSummary = "已加载 \(loaded.count) 个扩展"
     }
 
     // MARK: - Safe Atomic Installing (Off-Main Unzip + Temp Validation + Rollback)
@@ -62,8 +52,8 @@ public final class PopClipExtensionManager: ObservableObject {
     public func installPackage(from url: URL) async throws -> PopClipExtension {
         let destRoot = SettingsStore.ownExtensionsDirectory
         let extLower = url.pathExtension.lowercased()
-        guard ["popclipext", "popclipextz", "zip"].contains(extLower) else {
-            throw NSError(domain: "HoverClip", code: 10, userInfo: [NSLocalizedDescriptionKey: "仅支持导入 .popclipext 文件夹或 .popclipextz 压缩包"])
+        guard ["hoverclipext", "popclipext", "popclipextz", "zip"].contains(extLower) else {
+            throw NSError(domain: "HoverClip", code: 10, userInfo: [NSLocalizedDescriptionKey: "仅支持导入 .hoverclipext / .popclipext 扩展包或 .popclipextz / .zip 压缩包"])
         }
 
         let stagedBundleURL: URL = try await Task.detached(priority: .userInitiated) {
@@ -80,15 +70,15 @@ public final class PopClipExtensionManager: ObservableObject {
                 proc.waitUntilExit()
                 guard proc.terminationStatus == 0 else {
                     try? fm.removeItem(at: tmpDir)
-                    throw NSError(domain: "HoverClip", code: 11, userInfo: [NSLocalizedDescriptionKey: "解压插件包失败（exit \(proc.terminationStatus)）"])
+                    throw NSError(domain: "HoverClip", code: 11, userInfo: [NSLocalizedDescriptionKey: "解压扩展包失败（exit \(proc.terminationStatus)）"])
                 }
 
                 let contents = try fm.contentsOfDirectory(at: tmpDir, includingPropertiesForKeys: nil)
-                let bundles = contents.filter { $0.pathExtension.lowercased() == "popclipext" }
+                let bundles = contents.filter { ["hoverclipext", "popclipext"].contains($0.pathExtension.lowercased()) }
                 if bundles.count == 1, let single = bundles.first {
                     candidateInStage = single
                 } else {
-                    let wrapped = tmpDir.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".popclipext", isDirectory: true)
+                    let wrapped = tmpDir.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".hoverclipext", isDirectory: true)
                     try fm.createDirectory(at: wrapped, withIntermediateDirectories: true)
                     for item in contents where item.lastPathComponent != "__MACOSX" {
                         try fm.moveItem(at: item, to: wrapped.appendingPathComponent(item.lastPathComponent))
@@ -101,7 +91,6 @@ public final class PopClipExtensionManager: ObservableObject {
                 candidateInStage = copied
             }
 
-            // Reject symlinks escaping bundle root
             try Self.validateNoEscapingSymlinks(inside: candidateInStage)
             return candidateInStage
         }.value
@@ -109,14 +98,13 @@ public final class PopClipExtensionManager: ObservableObject {
         let stageRoot = stagedBundleURL.deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: stageRoot) }
 
-        // Validate config inside staging dir BEFORE touching existing extensions!
         guard let validated = Self.parseExtensionBundle(at: stagedBundleURL, source: .hoverClipLocal, defaultEnabled: true) else {
-            throw NSError(domain: "HoverClip", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法解析该 PopClip 插件包（未损坏现有插件）"])
+            throw NSError(domain: "HoverClip", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法解析该扩展包（未影响现有扩展）"])
         }
 
         let targetDest = destRoot.appendingPathComponent(stagedBundleURL.lastPathComponent, isDirectory: true)
         if url.resolvingSymlinksInPath().standardizedFileURL == targetDest.resolvingSymlinksInPath().standardizedFileURL {
-            throw NSError(domain: "HoverClip", code: 12, userInfo: [NSLocalizedDescriptionKey: "该插件已位于 HoverClip 扩展目录中，无需重复导入"])
+            throw NSError(domain: "HoverClip", code: 12, userInfo: [NSLocalizedDescriptionKey: "该扩展已位于 HoverClip 扩展目录中，无需重复导入"])
         }
 
         try Self.atomicReplaceDirectory(from: stagedBundleURL, to: targetDest)
@@ -126,8 +114,8 @@ public final class PopClipExtensionManager: ObservableObject {
 
     public func installSnippet(_ snippetText: String) throws -> PopClipExtension {
         let trimmed = snippetText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.contains("#popclip") else {
-            throw NSError(domain: "HoverClip", code: 2, userInfo: [NSLocalizedDescriptionKey: "代码片段必须包含 #popclip 标记"])
+        guard trimmed.contains("#hoverclip") || trimmed.contains("#popclip") else {
+            throw NSError(domain: "HoverClip", code: 2, userInfo: [NSLocalizedDescriptionKey: "代码片段需包含 #hoverclip（或兼容的 #popclip）头部标记"])
         }
 
         let lines = trimmed.components(separatedBy: .newlines)
@@ -142,7 +130,7 @@ public final class PopClipExtensionManager: ObservableObject {
             commentPrefix = "--"
             scriptKind = "applescript"
         } else if firstNonEmpty.trimmingCharacters(in: .whitespaces).hasPrefix("#!") ||
-                  (firstNonEmpty.trimmingCharacters(in: .whitespaces).hasPrefix("#") && lines.contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("# ") && !$0.contains("#popclip") })) {
+                  (firstNonEmpty.trimmingCharacters(in: .whitespaces).hasPrefix("#") && lines.contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("# ") && !$0.contains("#popclip") && !$0.contains("#hoverclip") })) {
             commentPrefix = "#"
             scriptKind = "sh"
         } else {
@@ -158,7 +146,7 @@ public final class PopClipExtensionManager: ObservableObject {
         if let prefix = commentPrefix {
             for line in lines {
                 let t = line.trimmingCharacters(in: .whitespaces)
-                if !inHeader && t.contains("#popclip") {
+                if !inHeader && (t.contains("#hoverclip") || t.contains("#popclip")) {
                     inHeader = true
                     continue
                 }
@@ -177,12 +165,15 @@ public final class PopClipExtensionManager: ObservableObject {
                 }
             }
         } else {
-            yamlLines = lines.filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#popclip") }
+            yamlLines = lines.filter {
+                let t = $0.trimmingCharacters(in: .whitespaces)
+                return !t.hasPrefix("#hoverclip") && !t.hasPrefix("#popclip")
+            }
         }
 
         let yamlContent = yamlLines.joined(separator: "\n")
         guard var configDict = (try? Yams.load(yaml: yamlContent)) as? [String: Any] else {
-            throw NSError(domain: "HoverClip", code: 3, userInfo: [NSLocalizedDescriptionKey: "无法解析 #popclip YAML 头部"])
+            throw NSError(domain: "HoverClip", code: 3, userInfo: [NSLocalizedDescriptionKey: "无法解析代码片段 YAML 头部"])
         }
 
         let norm = NormalizedDict(configDict)
@@ -195,7 +186,7 @@ public final class PopClipExtensionManager: ObservableObject {
 
         let fm = FileManager.default
         let stageDir = fm.temporaryDirectory.appendingPathComponent("hc_snip_\(UUID().uuidString)", isDirectory: true)
-        let stageBundle = stageDir.appendingPathComponent("\(folderSlug).popclipext", isDirectory: true)
+        let stageBundle = stageDir.appendingPathComponent("\(folderSlug).hoverclipext", isDirectory: true)
         try fm.createDirectory(at: stageBundle, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: stageDir) }
 
@@ -223,7 +214,7 @@ public final class PopClipExtensionManager: ObservableObject {
             throw NSError(domain: "HoverClip", code: 4, userInfo: [NSLocalizedDescriptionKey: "代码片段配置校验失败"])
         }
 
-        let destBundle = SettingsStore.ownExtensionsDirectory.appendingPathComponent("\(folderSlug).popclipext", isDirectory: true)
+        let destBundle = SettingsStore.ownExtensionsDirectory.appendingPathComponent("\(folderSlug).hoverclipext", isDirectory: true)
         try Self.atomicReplaceDirectory(from: stageBundle, to: destBundle)
         reload()
         return parsed
@@ -627,49 +618,18 @@ public final class PopClipExtensionManager: ObservableObject {
 
     // MARK: - Directory Scanning & Parsing
 
-    private struct PopClipPlistMeta {
-        let orderedPackages: [String]
-        let enabledByPackage: [String: Bool]
-    }
-
-    private func readPopClipExtensionsPlist(in dir: URL) -> PopClipPlistMeta? {
-        let plistURL = dir.appendingPathComponent("Extensions.plist")
-        guard let data = try? Data(contentsOf: plistURL),
-              let raw = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let installed = raw["Installed Extensions"] as? [[String: Any]] else {
-            return nil
-        }
-        var order: [String] = []
-        var enabled: [String: Bool] = [:]
-        for entry in installed {
-            if let pkg = entry["Package Name"] as? String {
-                order.append(pkg)
-                enabled[pkg] = (entry["Enabled"] as? Bool) ?? true
-            }
-        }
-        return PopClipPlistMeta(orderedPackages: order, enabledByPackage: enabled)
-    }
-
-    private func scanDirectory(_ dir: URL, source: ExtensionSource, orderPlist: PopClipPlistMeta?) -> [PopClipExtension] {
+    private func scanDirectory(_ dir: URL, source: ExtensionSource) -> [PopClipExtension] {
         let fm = FileManager.default
         guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey]) else {
             return []
         }
 
-        var bundles = items.filter { $0.pathExtension.lowercased() == "popclipext" }
-        if let meta = orderPlist {
-            let idxMap = Dictionary(
-                meta.orderedPackages.enumerated().map { ($1, $0) },
-                uniquingKeysWith: { first, _ in first }
-            )
-            bundles.sort { (idxMap[$0.lastPathComponent] ?? Int.max) < (idxMap[$1.lastPathComponent] ?? Int.max) }
-        } else {
-            bundles.sort { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
-        }
+        let bundles = items
+            .filter { ["hoverclipext", "popclipext"].contains($0.pathExtension.lowercased()) }
+            .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
 
         return bundles.compactMap { url in
-            let defaultEnabled = orderPlist?.enabledByPackage[url.lastPathComponent] ?? true
-            return Self.parseExtensionBundle(at: url, source: source, defaultEnabled: defaultEnabled)
+            Self.parseExtensionBundle(at: url, source: source, defaultEnabled: true)
         }
     }
 

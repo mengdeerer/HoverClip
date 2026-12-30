@@ -32,11 +32,6 @@ public final class SettingsStore: ObservableObject {
         return dir
     }
 
-    nonisolated public static var popClipExtensionsDirectory: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return base.appendingPathComponent("PopClip/Extensions", isDirectory: true)
-    }
-
     nonisolated public static var iconCacheDirectory: URL {
         let dir = appSupportDirectory.appendingPathComponent("IconCache", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

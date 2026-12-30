@@ -1,10 +1,10 @@
 <div align="center">
   <img src="Assets/AppIcon.png" width="112" height="112" alt="HoverClip" />
   <h1>HoverClip</h1>
-  <p><strong>选中即用，但不打扰</strong> —— 原生 macOS 划词工具条，告别漏触发与弹窗互遮，兼容 <code>.popclipext</code> 插件。</p>
+  <p><strong>选中即用，但不打扰</strong> —— 原生 macOS 划词工具条，专注防遮挡、高可靠取词与开放脚本扩展。</p>
   <p>
     <img src="https://img.shields.io/badge/macOS-14%2B-0f172a?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+" />
-    <img src="https://img.shields.io/badge/Liquid%20Glass-macOS%2026-145369?style=flat-square" alt="macOS 26 Liquid Glass" />
+    <img src="https://img.shields.io/badge/Liquid%20Glass-macOS%2026-145369?style=flat-square&logo=apple&logoColor=white" alt="macOS 26 Liquid Glass" />
     <img src="https://img.shields.io/badge/Swift-Native-f05138?style=flat-square&logo=swift&logoColor=white" alt="Swift" />
     <img src="https://img.shields.io/badge/License-MIT-22c55e?style=flat-square" alt="MIT License" />
   </p>
@@ -14,29 +14,29 @@
 
 ## 为什么做 HoverClip？
 
-用过划词工具的人通常都会遇到两个烦心事：
+日常在 macOS 上划词处理文字时，最常见的两个困扰是：
 
-- **选完文字偶尔不弹出**：在 Chrome、Notion、飞书、Obsidian 或 Electron 应用里，划完字工具条经常毫无反应。
-- **和应用自带菜单打架**：在 Notion、飞书文档、Word、PDF 阅读器里选中文字，应用自己弹一条、工具条再弹一条，直接叠在一起挡住正文。
+- **选完文字偶尔不触发**：在 Chrome、Notion、飞书、Obsidian、WPS 等非原生界面里，划完字工具条经常毫无反应。
+- **和应用自带浮层互相遮挡**：在 Notion、飞书文档、WPS、Word 或 PDF 阅读器中选中文字，应用自带的格式栏和划词工具条直接叠在一起，反而挡住正文。
 
-**HoverClip** 就是为了解决这两个日常痛点而写的原生 Swift / SwiftUI 菜单栏应用，同时保留了大家最顺手的 `.popclipext` 插件生态。
+**HoverClip** 是一个完全独立开发的轻量原生 Swift / SwiftUI 菜单栏应用，围绕这两个痛点重新设计了触发与交互体验。
 
 ---
 
 ## 主要特性
 
 - **微图标两段式，默认零遮挡**
-  选中文字后，只在选区右下方出现一个极小的悬浮图标。需要时鼠标滑过即展开完整动作条；只是普通复制或阅读，忽略它几秒后便自动消失。
+  选中文字后，只在选区角落出现一个极小的定制矢量悬浮图标。需要时鼠标滑过才展开动作条；普通复制或阅读时直接忽略，几秒后自动隐藏。
 - **与应用自带浮层和平共处**
-  遇到 Notion、飞书、Word、备忘录等应用自带的划词栏时，支持自动融合成单条工具栏，或紧贴其右边缘无缝挂载一个扩展小胶囊，不再互相覆盖。
-- **哪里划词都更稳**
-  针对浏览器与 Electron 应用做了专门的选区同步优化，并内置全局快捷键（默认 `⌃⌥P`）、双击 `Option` 补触发以及居中命令面板（默认 `⌃⌥Space`），再难选的界面也能一键呼出。
-- **直接复用你的 PopClip 插件**
-  支持自动读取本机已有的 `.popclipext` 插件，也可以直接导入 `.popclipext` / `.popclipextz` 安装包或粘贴 `#popclip` 代码片段；兼容 JavaScript、AppleScript、Shell、URL、快捷键、快捷指令与动态字数统计等常见插件类型。
+  遇到 Notion、飞书、WPS、Word、备忘录等应用的浮动工具条时，支持自动融合成单条工具栏，或紧贴其右边缘无缝挂载一个扩展胶囊，告别弹窗打架。
+- **多引擎高可靠取词**
+  针对浏览器、Electron 和 Qt/Office 应用（如 WPS、Word）做了专门适配，并内置全局快捷键（默认 `⌃⌥P`）、双击 `Option` 补触发以及居中命令面板（默认 `⌃⌥Space`）。
+- **开放且兼容的扩展系统**
+  原生支持 `.hoverclipext` 扩展包及 `#hoverclip` 脚本片段（YAML、JavaScript、AppleScript、Shell、URL、快捷键、快捷指令），同时也支持用户**手动导入**开放社区（MIT 生态）的 `.popclipext` / `.popclipextz` 扩展包；HoverClip 不会自动扫描或读取任何其他应用的私有目录。
 - **按应用自由定制**
-  点击工具条最右侧的设置按钮，就能一键为当前应用切换「微图标 / 直接弹出 / 仅快捷键 / 禁用」。
-- **轻量原生体验**
-  纯 Swift 与 SwiftUI 构建，在 macOS 26 上原生支持 Liquid Glass 质感，极低内存占用；密码/API Key 类插件选项存入 macOS 钥匙串。
+  点击工具条最右侧的设置按钮，即可为当前应用切换「微图标 / 直接弹出 / 仅快捷键 / 禁用」。
+- **原生 macOS 质感与隐私保护**
+  纯 Swift / SwiftUI 构建，在 macOS 26 上原生支持 Liquid Glass 质感；密钥类扩展选项存入 macOS 钥匙串，自动跳过密码输入框。
 
 ---
 
@@ -65,8 +65,8 @@ open /Applications/HoverClip.app
 ### 首次上手
 
 1. 启动后按提示前往 **系统设置 → 隐私与安全性 → 辅助功能** 勾选 **HoverClip**。
-2. 切到任意浏览器、文档或笔记里选中一段文字，悬停右下方小图标即可展开操作栏。
-3. 打开菜单栏图标 → **设置…**，在 **操作** 页可一键同步你原有的 PopClip 插件，或导入新的扩展包。
+2. 切到任意浏览器、文档或笔记里选中一段文字，悬停角落小图标即可展开操作栏。
+3. 打开菜单栏图标 → **设置 → 操作**，点击「导入…」可手动导入 `.hoverclipext` 或兼容的 `.popclipext` 扩展包，也可粘贴自定义脚本片段。
 
 ---
 
@@ -75,12 +75,13 @@ open /Applications/HoverClip.app
 
 ### 取词与防遮挡机制
 
-- **后台异步三层取词**：优先读取系统 Accessibility 选区（自动跳过 `AXSecureTextField` 密码框）；对 Chromium / Electron 应用按需唤醒无障碍树并做短异步重试；仅在允许兜底且确认为有效选词手势时，使用串行事务与剪贴板快照执行兜底复制并尽力恢复原剪贴板。
+- **后台异步三层取词**：优先读取系统 Accessibility 选区（自动跳过 `AXSecureTextField` 密码框）；对 Chromium / Electron 应用按需唤醒无障碍树并做短异步重试；对不暴露 `AXSelectedText` 的 Qt/Office 画布应用（如 WPS、Word）直接走串行事务剪贴板兜底并尽力恢复原剪贴板。
 - **零主线程阻塞**：`CGEventTap` 回调不执行同步 AX IPC，选区读取、附近浮层检测与避障计算全部在后台异步完成并带超时预算。
-- **焦点校验**：写操作（粘贴、剪切、快捷键透传）执行前会校验前台应用 PID，避免切换窗口后误写入其他文档。
+- **焦点校验**：写操作（粘贴、剪切、快捷键透传）执行前校验前台应用 PID，避免切换窗口后误写入其他文档。
 
-### 扩展兼容与安全边界
+### 扩展格式与安全边界
 
+- 所有扩展仅保存在 `~/Library/Application Support/HoverClip/Extensions`，完全由用户手动导入或创建。
 - 配置加载顺序：`Config.yaml` → `Config.json` → `Config.js` → `Config.plist`，支持多动作 `actions`、单动作 `action` 与顶层写法。
 - JavaScript 运行时基于系统 `JavaScriptCore`，提供异步 `fetch` / `require('axios')`（仅限 HTTP/HTTPS）与包内相对 `require` 路径限制；Shell / AppleScript 均带超时、并发管道防死锁与单次词法替换。
 - 请仅安装和启用你信任来源的第三方脚本扩展；`iconify:` 图标会按需联网请求 `api.iconify.design` 并本地缓存。
@@ -96,6 +97,9 @@ swift run HoverClipVerify
 
 # 构建并安装到 /Applications/HoverClip.app
 ./scripts/build_app.sh --install
+
+# 打包 Release 所需的 DMG、ZIP 与 SHA256SUMS.txt
+./scripts/package_release.sh 0.2.1
 ```
 
 ### 致谢
@@ -114,4 +118,4 @@ HoverClip 集成了以下优秀的开源组件（MIT License）：
 
 本项目基于 [MIT License](LICENSE) 开源。
 
-HoverClip 是一款独立开发的开源 macOS 应用，所有源码、界面与图标均为原创，不包含任何第三方闭源应用的二进制、资源或代码，仅出于互操作目的兼容公开文档化的 `.popclipext` 扩展格式。**PopClip** 为 Pilotmoon Software 的注册商标，本项目与 Pilotmoon Software 无隶属或背书关系。
+HoverClip 是一款独立开发的开源 macOS 应用，所有源码、界面与图标均为原创，不包含任何第三方闭源应用的二进制、资源或代码，也不会自动读取任何其他应用的私有目录。仅出于用户互操作便利，支持手动导入公开文档化的 `.popclipext` 扩展格式。PopClip 为 Pilotmoon Software 的注册商标，本项目与 Pilotmoon Software 无任何隶属或背书关系。

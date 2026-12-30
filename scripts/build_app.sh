@@ -64,9 +64,9 @@ cat > "$CONTENTS/Info.plist" << 'EOF'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.2.0</string>
+    <string>0.2.1</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>3</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
@@ -74,7 +74,7 @@ cat > "$CONTENTS/Info.plist" << 'EOF'
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSAppleEventsUsageDescription</key>
-    <string>HoverClip 需要发送 Apple Events 以运行兼容的 .popclipext AppleScript 插件（例如调用 Bob 翻译）。</string>
+    <string>HoverClip 需要发送 Apple Events 以运行用户安装的 AppleScript 扩展。</string>
 </dict>
 </plist>
 EOF

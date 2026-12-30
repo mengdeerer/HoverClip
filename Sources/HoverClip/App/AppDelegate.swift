@@ -410,7 +410,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func reloadExtensions() {
         PopClipIconRenderer.shared.invalidateCache()
         extensionManager.reload()
-        floatingBarController.showHUD(text: "已重新加载 \(extensionManager.extensions.count) 个 PopClip 插件")
+        floatingBarController.showHUD(text: "已重新加载 \(extensionManager.extensions.count) 个扩展")
     }
 
     @objc private func handleAccessibilityOrRetry() {

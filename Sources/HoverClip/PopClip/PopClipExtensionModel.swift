@@ -2,8 +2,7 @@ import Foundation
 import AppKit
 
 public enum ExtensionSource: String, Sendable {
-    case popClipSynced = "PopClip 目录同步"
-    case hoverClipLocal = "HoverClip 本地"
+    case hoverClipLocal = "本地扩展"
 }
 
 public enum PopClipIconSpec: Equatable, Sendable {

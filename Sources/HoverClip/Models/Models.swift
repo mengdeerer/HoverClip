@@ -179,7 +179,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var barScale: Double = 1.0
     public var appearance: AppearanceTheme = .system
     public var searchEngineURL: String = "https://www.google.com/search?q=***"
-    public var syncPopClipDirectory: Bool = true
     public var enableDiagnosticsCapture: Bool = false
     public var builtinActions: [BuiltinActionConfig] = BuiltinActionConfig.defaults
     public var appRules: [AppRule] = AppSettings.recommendedAppRules
