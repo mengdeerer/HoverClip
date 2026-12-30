@@ -79,8 +79,16 @@ cat > "$CONTENTS/Info.plist" << 'EOF'
 </plist>
 EOF
 
-echo "[4/5] Code signing inner-to-outer (ad-hoc for local build; override SIGN_IDENTITY for Developer ID)..."
-SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+echo "[4/5] Selecting code signing identity..."
+if [[ -z "${SIGN_IDENTITY:-}" ]]; then
+  if security find-identity -v -p codesigning 2>/dev/null | grep -q '"HoverClip Local Dev"'; then
+    SIGN_IDENTITY="HoverClip Local Dev"
+  else
+    SIGN_IDENTITY="-"
+  fi
+fi
+
+echo "Signing inner-to-outer with identity: ${SIGN_IDENTITY}"
 for bundle in "$RESOURCES_DIR"/*.bundle(N); do
   codesign --force --sign "$SIGN_IDENTITY" "$bundle"
 done
