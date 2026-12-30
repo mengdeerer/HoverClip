@@ -42,7 +42,16 @@
 
 ## 安装与使用
 
-### 从源码构建并安装到 `/Applications`
+### 方式一：直接下载（推荐）
+
+前往 [GitHub Releases](https://github.com/mengdeerer/HoverClip/releases/latest) 下载最新的 `HoverClip-*-arm64.dmg`（Apple Silicon），打开后将 **HoverClip** 拖入 **Applications** 即可。
+
+> **首次打开提示说明**：当前版本使用本地 ad-hoc 签名（暂未经过 Apple 公证）。若 macOS 提示「无法验证开发者」或「已损坏」，在终端执行一次以下命令即可正常打开：
+> ```bash
+> xattr -cr /Applications/HoverClip.app
+> ```
+
+### 方式二：从源码构建并安装
 
 环境要求：macOS 14 或更高版本（体验原生 Liquid Glass 需 macOS 26+），已安装 Xcode 或 Command Line Tools。
 
