@@ -4,8 +4,8 @@ import Settings
 import KeyboardShortcuts
 import UniformTypeIdentifiers
 
-/// Builds the native macOS Settings window using Sindre Sorhus's `Settings` package
-/// (inherits authentic macOS 26 Tahoe Liquid Glass preference toolbar & animated pane transitions).
+/// Native macOS Settings window (3 clean PopClip-style panes: 通用 / 操作 / 应用).
+/// Technical knobs and diagnostics are tucked neatly inside a collapsible "高级设置" drawer.
 @MainActor
 public enum HoverClipSettingsWindow {
     public static func makeController(
@@ -23,27 +23,19 @@ public enum HoverClipSettingsWindow {
                     .tint(DesignTokens.brandAccent)
             },
             Prefs.Pane(
-                identifier: .rules,
-                title: "应用规则",
-                toolbarIcon: NSImage(systemSymbolName: "app.badge.checkmark", accessibilityDescription: "应用规则")!
+                identifier: .actions,
+                title: "操作",
+                toolbarIcon: NSImage(systemSymbolName: "puzzlepiece.extension", accessibilityDescription: "操作")!
             ) {
-                AppRulesSettingsPane(store: store)
+                ActionsSettingsPane(store: store, extensionManager: extensionManager)
                     .tint(DesignTokens.brandAccent)
             },
             Prefs.Pane(
-                identifier: .extensions,
-                title: "插件与操作",
-                toolbarIcon: NSImage(systemSymbolName: "puzzlepiece.extension", accessibilityDescription: "插件与操作")!
+                identifier: .apps,
+                title: "应用",
+                toolbarIcon: NSImage(systemSymbolName: "app.badge.checkmark", accessibilityDescription: "应用")!
             ) {
-                ExtensionsSettingsPane(store: store, extensionManager: extensionManager)
-                    .tint(DesignTokens.brandAccent)
-            },
-            Prefs.Pane(
-                identifier: .diagnostics,
-                title: "诊断",
-                toolbarIcon: NSImage(systemSymbolName: "waveform.path.ecg", accessibilityDescription: "诊断")!
-            ) {
-                DiagnosticsSettingsPane(store: store)
+                AppsSettingsPane(store: store)
                     .tint(DesignTokens.brandAccent)
             }
         ]
@@ -57,12 +49,15 @@ public enum HoverClipSettingsWindow {
     }
 }
 
-// MARK: - Pane 1: General (Native Grouped Form)
+// MARK: - Pane 1: General (Clean Essentials + Collapsible Advanced Drawer)
 
 private struct GeneralSettingsPane: View {
     @ObservedObject var store: SettingsStore
     let onRetryEventMonitor: () -> Void
+
     @State private var axTrusted = TextExtractor.isAccessibilityTrusted(prompt: false)
+    @State private var showAdvanced = false
+    @State private var showDiagnosticsSheet = false
 
     var body: some View {
         Form {
@@ -73,9 +68,9 @@ private struct GeneralSettingsPane: View {
                             .font(.title2)
                             .foregroundStyle(.orange)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(!axTrusted ? "需要「辅助功能」权限" : "全局事件监听未就绪")
+                            Text(!axTrusted ? "请授予「辅助功能」权限" : "划词监听未就绪")
                                 .font(.headline)
-                            Text(store.eventTapError ?? "用于读取选区、识别应用自带浮层并执行无焦点透传操作。")
+                            Text("授权后即可在任意应用中选中文字并呼出工具条。")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -87,7 +82,7 @@ private struct GeneralSettingsPane: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
-                        Button("重试监听") {
+                        Button("重试") {
                             axTrusted = TextExtractor.isAccessibilityTrusted(prompt: false)
                             onRetryEventMonitor()
                         }
@@ -96,17 +91,14 @@ private struct GeneralSettingsPane: View {
                 }
             }
 
-            Section("激活与浮层融合") {
-                Toggle("启用 HoverClip 划词监测", isOn: $store.settings.isEnabled)
+            Section("激活") {
+                Toggle("自动出现", isOn: $store.settings.isEnabled)
 
-                Picker("默认交互模式", selection: $store.settings.defaultTriggerMode) {
+                Picker("出现方式", selection: $store.settings.defaultTriggerMode) {
                     ForEach([TriggerMode.microIcon, .directBar, .modifierOnly, .hotkeyOnly]) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
-                Text(store.settings.defaultTriggerMode.shortDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
 
                 if store.settings.defaultTriggerMode == .modifierOnly {
                     Picker("触发修饰键", selection: $store.settings.triggerModifier) {
@@ -116,185 +108,106 @@ private struct GeneralSettingsPane: View {
                     }
                 }
 
-                Picker("遇到 App 自带浮层时", selection: $store.settings.nativePopupStrategy) {
-                    ForEach(NativePopupStrategy.allCases) { strategy in
-                        Text(strategy.displayName).tag(strategy)
-                    }
-                }
-                Text(store.settings.nativePopupStrategy.shortDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                Picker("无浮层时默认位置", selection: $store.settings.defaultPosition) {
-                    ForEach(PreferredPosition.allCases) { pos in
-                        Text(pos.displayName).tag(pos)
-                    }
-                }
-
-                Toggle("智能避障（自动检测同进程浮动窗口并翻转）", isOn: $store.settings.enableSmartCollisionAvoidance)
-
-                if store.settings.defaultTriggerMode == .microIcon {
-                    LabeledContent("悬停展开延迟") {
-                        HStack(spacing: DesignTokens.spaceS) {
-                            Slider(
-                                value: Binding(
-                                    get: { Double(store.settings.hoverExpandDelayMs) },
-                                    set: { store.settings.hoverExpandDelayMs = Int($0) }
-                                ),
-                                in: 0...300,
-                                step: 15
-                            )
-                            .frame(width: 150)
-                            Text("\(store.settings.hoverExpandDelayMs) ms")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .frame(width: 46, alignment: .trailing)
-                        }
-                    }
-
-                    LabeledContent("未触碰自动隐藏") {
-                        HStack(spacing: DesignTokens.spaceS) {
-                            Slider(value: $store.settings.microIconAutoHideSeconds, in: 2...10, step: 0.5)
-                                .frame(width: 150)
-                            Text(String(format: "%.1f s", store.settings.microIconAutoHideSeconds))
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .frame(width: 46, alignment: .trailing)
-                        }
-                    }
-                }
+                KeyboardShortcuts.Recorder("键盘快捷键", name: .triggerHoverClip)
+                KeyboardShortcuts.Recorder("居中命令面板", name: .openCommandPalette)
             }
 
-            Section("三层高可靠取词与快捷键") {
-                Toggle("L2: 自动唤醒 Electron / Chrome 无障碍树并异步补查", isOn: $store.settings.enableElectronAXWakeup)
-                Toggle("L3: AX 失败时静默 Cmd+C 兜底（尽力备份与还原剪贴板）", isOn: $store.settings.enablePasteboardFallback)
-                Toggle("双击 Option 键随时补触发", isOn: $store.settings.enableDoubleOptionTrigger)
-
-                KeyboardShortcuts.Recorder("手动唤出工具条", name: .triggerHoverClip)
-                KeyboardShortcuts.Recorder("打开居中命令面板", name: .openCommandPalette)
-            }
-
-            Section("外观与搜索") {
-                LabeledContent("工具条缩放") {
+            Section("外观") {
+                LabeledContent("大小") {
                     HStack(spacing: DesignTokens.spaceS) {
                         Text("小").font(.caption).foregroundStyle(.secondary)
                         Slider(value: $store.settings.barScale, in: 0.85...1.25, step: 0.05)
-                            .frame(width: 150)
+                            .frame(width: 160)
                         Text("大").font(.caption).foregroundStyle(.secondary)
                     }
                 }
 
-                Picker("外观", selection: $store.settings.appearance) {
+                Picker("样式", selection: $store.settings.appearance) {
                     ForEach(AppearanceTheme.allCases) { theme in
                         Text(theme.displayName).tag(theme)
                     }
                 }
 
-                TextField("搜索引擎 URL（使用 *** 占位）", text: $store.settings.searchEngineURL)
+                Picker("位置", selection: $store.settings.defaultPosition) {
+                    ForEach(PreferredPosition.allCases) { pos in
+                        Text(pos.displayName).tag(pos)
+                    }
+                }
+            }
+
+            Section {
+                DisclosureGroup("高级设置", isExpanded: $showAdvanced) {
+                    Picker("遇到应用自带浮层", selection: $store.settings.nativePopupStrategy) {
+                        ForEach(NativePopupStrategy.allCases) { strategy in
+                            Text(strategy.displayName).tag(strategy)
+                        }
+                    }
+
+                    Toggle("智能避障翻转", isOn: $store.settings.enableSmartCollisionAvoidance)
+
+                    if store.settings.defaultTriggerMode == .microIcon {
+                        LabeledContent("悬停展开延迟") {
+                            HStack(spacing: DesignTokens.spaceS) {
+                                Slider(
+                                    value: Binding(
+                                        get: { Double(store.settings.hoverExpandDelayMs) },
+                                        set: { store.settings.hoverExpandDelayMs = Int($0) }
+                                    ),
+                                    in: 0...300,
+                                    step: 15
+                                )
+                                .frame(width: 140)
+                                Text("\(store.settings.hoverExpandDelayMs) ms")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                        }
+
+                        LabeledContent("未触碰自动隐藏") {
+                            HStack(spacing: DesignTokens.spaceS) {
+                                Slider(value: $store.settings.microIconAutoHideSeconds, in: 2...10, step: 0.5)
+                                    .frame(width: 140)
+                                Text(String(format: "%.1f s", store.settings.microIconAutoHideSeconds))
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, alignment: .trailing)
+                            }
+                        }
+                    }
+
+                    Toggle("Electron / 浏览器选区兼容增强", isOn: $store.settings.enableElectronAXWakeup)
+                    Toggle("剪贴板兜底取词（尽力还原）", isOn: $store.settings.enablePasteboardFallback)
+                    Toggle("双击 Option 键手动补触发", isOn: $store.settings.enableDoubleOptionTrigger)
+
+                    TextField("搜索引擎", text: $store.settings.searchEngineURL)
+
+                    HStack {
+                        Toggle("记录诊断日志", isOn: $store.settings.enableDiagnosticsCapture)
+                        Spacer()
+                        Button("查看诊断…") {
+                            showDiagnosticsSheet = true
+                        }
+                        .controlSize(.small)
+                    }
+                }
             }
         }
         .formStyle(.grouped)
-        .frame(width: 580, height: 570)
+        .frame(width: 500, height: showAdvanced ? 560 : 410)
+        .animation(.easeInOut(duration: 0.18), value: showAdvanced)
         .onAppear {
             axTrusted = TextExtractor.isAccessibilityTrusted(prompt: false)
         }
-    }
-}
-
-// MARK: - Pane 2: Per-App Rules
-
-private struct AppRulesSettingsPane: View {
-    @ObservedObject var store: SettingsStore
-
-    private var runningApps: [(bundleID: String, name: String)] {
-        NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil }
-            .compactMap { app -> (String, String)? in
-                guard let bid = app.bundleIdentifier, bid != Bundle.main.bundleIdentifier else { return nil }
-                return (bid, app.localizedName ?? bid)
-            }
-            .sorted { $0.1.localizedCaseInsensitiveCompare($1.1) == .orderedAscending }
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("为冲突较多或特殊的应用单独配置融合策略、触发模式与兜底规则。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Menu("添加运行中应用") {
-                    ForEach(runningApps, id: \.bundleID) { app in
-                        Button(app.name) {
-                            store.updateRule(for: app.bundleID, appName: app.name) { rule in
-                                rule.triggerMode = .microIcon
-                                rule.nativePopupStrategy = .autoMergeOrDock
-                                rule.preferredPosition = .below
-                            }
-                        }
-                    }
-                }
-                .menuStyle(.borderedButton)
-                .fixedSize()
-            }
-            .padding(.horizontal, DesignTokens.spaceL)
-            .padding(.vertical, DesignTokens.spaceM)
-
-            Divider()
-
-            Form {
-                ForEach($store.settings.appRules) { $rule in
-                    Section {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(rule.appName).font(.headline)
-                                Text(rule.bundleIdentifier)
-                                    .font(.caption2.monospaced())
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button(role: .destructive) {
-                                store.removeRule(bundleID: rule.bundleIdentifier)
-                            } label: {
-                                Image(systemName: "trash")
-                            }
-                            .buttonStyle(.borderless)
-                        }
-
-                        Picker("交互模式", selection: Binding(
-                            get: { rule.triggerMode ?? store.settings.defaultTriggerMode },
-                            set: { rule.triggerMode = $0 }
-                        )) {
-                            ForEach(TriggerMode.allCases) { mode in
-                                Text(mode.displayName).tag(mode)
-                            }
-                        }
-
-                        Picker("浮层融合策略", selection: Binding(
-                            get: { rule.nativePopupStrategy ?? store.settings.nativePopupStrategy },
-                            set: { rule.nativePopupStrategy = $0 }
-                        )) {
-                            ForEach(NativePopupStrategy.allCases) { strat in
-                                Text(strat.displayName).tag(strat)
-                            }
-                        }
-
-                        Toggle("允许静默 Cmd+C 兜底取词", isOn: Binding(
-                            get: { rule.allowPasteboardFallback ?? store.settings.enablePasteboardFallback },
-                            set: { rule.allowPasteboardFallback = $0 }
-                        ))
-                    }
-                }
-            }
-            .formStyle(.grouped)
+        .sheet(isPresented: $showDiagnosticsSheet) {
+            DiagnosticsSheetView(store: store, onClose: { showDiagnosticsSheet = false })
         }
-        .frame(width: 580, height: 520)
     }
 }
 
-// MARK: - Pane 3: Extensions & Built-in Actions
+// MARK: - Pane 2: Actions & PopClip Extensions
 
-private struct ExtensionsSettingsPane: View {
+private struct ActionsSettingsPane: View {
     @ObservedObject var store: SettingsStore
     @ObservedObject var extensionManager: PopClipExtensionManager
 
@@ -310,35 +223,15 @@ private struct ExtensionsSettingsPane: View {
 
     var body: some View {
         Form {
-            Section("内置操作") {
+            Section("基础操作") {
                 ForEach($store.settings.builtinActions) { $action in
                     Toggle(action.name, isOn: $action.enabled)
                 }
             }
 
-            Section("PopClip 插件兼容") {
-                Toggle("自动同步本机 PopClip 插件目录", isOn: $store.settings.syncPopClipDirectory)
-                    .onChange(of: store.settings.syncPopClipDirectory) { _, _ in
-                        extensionManager.reload()
-                    }
-                Text("只读加载 ~/Library/Application Support/PopClip/Extensions；密钥类选项均存入 macOS 钥匙串。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                HStack(spacing: DesignTokens.spaceS) {
-                    Button("重新扫描") { extensionManager.reload() }
-                    Button("导入 .popclipext / .popclipextz") { importPackagePanel() }
-                    Button("粘贴 #popclip 片段") { showSnippetSheet = true }
-                    Spacer()
-                    Text(extensionManager.lastLoadSummary)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Section("已加载插件（\(extensionManager.extensions.count)）") {
+            Section {
                 if extensionManager.extensions.isEmpty {
-                    Text("尚未发现 PopClip 插件。可开启上方同步开关，或导入 .popclipext 包 / #popclip 片段。")
+                    Text("尚未安装扩展。开启同步即可自动载入本机 PopClip 插件，或导入 .popclipext 包。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -346,31 +239,47 @@ private struct ExtensionsSettingsPane: View {
                         ExtensionRow(ext: ext, store: store, extensionManager: extensionManager)
                     }
                 }
+            } header: {
+                HStack {
+                    Text("扩展插件（\(extensionManager.extensions.count)）")
+                    Spacer()
+                    Button("导入…") { importPackagePanel() }
+                        .controlSize(.small)
+                    Button("代码片段…") { showSnippetSheet = true }
+                        .controlSize(.small)
+                }
+            }
+
+            Section {
+                Toggle("自动同步本机 PopClip 插件目录", isOn: $store.settings.syncPopClipDirectory)
+                    .onChange(of: store.settings.syncPopClipDirectory) { _, _ in
+                        extensionManager.reload()
+                    }
             }
         }
         .formStyle(.grouped)
-        .frame(width: 580, height: 540)
+        .frame(width: 500, height: 480)
         .sheet(isPresented: $showSnippetSheet) {
             VStack(alignment: .leading, spacing: DesignTokens.spaceM) {
-                Text("安装 #popclip 代码片段")
+                Text("添加 #popclip 代码片段")
                     .font(.headline)
-                Text("支持 PopClip YAML、JavaScript (//)、Shell (#) 与 AppleScript (--) 片段格式。请仅安装你信任来源的脚本。")
+                Text("支持 PopClip YAML、JavaScript (//)、Shell (#) 与 AppleScript (--) 片段。请仅安装可信来源脚本。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
                 TextEditor(text: $snippetInput)
                     .font(.system(size: 12, design: .monospaced))
-                    .frame(height: 220)
+                    .frame(height: 200)
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)))
 
                 HStack {
                     Spacer()
                     Button("取消") { showSnippetSheet = false }
-                    Button("安装片段") {
+                    Button("安装") {
                         do {
                             let ext = try extensionManager.installSnippet(snippetInput)
                             showSnippetSheet = false
-                            alertMessage = "已成功安装插件「\(ext.displayName)」"
+                            alertMessage = "已安装「\(ext.displayName)」"
                         } catch {
                             alertMessage = error.localizedDescription
                         }
@@ -379,7 +288,7 @@ private struct ExtensionsSettingsPane: View {
                 }
             }
             .padding(DesignTokens.spaceL)
-            .frame(width: 480)
+            .frame(width: 460)
         }
         .alert("提示", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
             Button("好", role: .cancel) {}
@@ -403,7 +312,7 @@ private struct ExtensionsSettingsPane: View {
             Task {
                 do {
                     let ext = try await extensionManager.installPackage(from: url)
-                    alertMessage = "已导入「\(ext.displayName)」(\(ext.actions.count) 个动作)"
+                    alertMessage = "已导入「\(ext.displayName)」"
                 } catch {
                     alertMessage = error.localizedDescription
                 }
@@ -426,30 +335,20 @@ private struct ExtensionRow: View {
                         .renderingMode(img.isTemplate ? .template : .original)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .frame(width: 22, height: 22)
+                        .frame(width: 20, height: 20)
                 } else {
                     Image(systemName: "puzzlepiece.extension")
-                        .frame(width: 22, height: 22)
+                        .frame(width: 20, height: 20)
                         .foregroundStyle(.secondary)
                 }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(ext.displayName).font(.body.weight(.medium))
-                        Text(ext.configFormat)
-                            .font(.system(size: 10, weight: .medium))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(DesignTokens.brandAccent.opacity(0.14)))
-                        Text(ext.source.rawValue)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(ext.displayName).font(.body.weight(.medium))
                     if !ext.displayDescription.isEmpty {
                         Text(ext.displayDescription)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                            .lineLimit(1)
                     }
                 }
 
@@ -484,7 +383,7 @@ private struct ExtensionRow: View {
                         ExtensionOptionControl(extID: ext.identifier, option: opt, store: store)
                     }
                 }
-                .padding(.leading, 32)
+                .padding(.leading, 30)
                 .padding(.top, DesignTokens.spaceXS)
             }
         }
@@ -513,7 +412,7 @@ private struct ExtensionOptionControl: View {
                 set: { store.setOptionValue(extensionID: extID, optionID: option.identifier, type: .string, value: $0) }
             ))
         case .secret:
-            SecureField("\(option.label)（钥匙串存储）", text: Binding(
+            SecureField("\(option.label)（钥匙串）", text: Binding(
                 get: { store.optionValue(extensionID: extID, optionID: option.identifier, type: .secret, defaultValue: "") },
                 set: { store.setOptionValue(extensionID: extID, optionID: option.identifier, type: .secret, value: $0) }
             ))
@@ -532,10 +431,124 @@ private struct ExtensionOptionControl: View {
     }
 }
 
-// MARK: - Pane 4: Live Diagnostics (Opt-In Privacy Toggle)
+// MARK: - Pane 3: Compact Per-App Rules (Advanced per-app options tucked cleanly in disclosure)
 
-private struct DiagnosticsSettingsPane: View {
+private struct AppsSettingsPane: View {
     @ObservedObject var store: SettingsStore
+
+    private var runningApps: [(bundleID: String, name: String)] {
+        NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil }
+            .compactMap { app -> (String, String)? in
+                guard let bid = app.bundleIdentifier, bid != Bundle.main.bundleIdentifier else { return nil }
+                return (bid, app.localizedName ?? bid)
+            }
+            .sorted { $0.1.localizedCaseInsensitiveCompare($1.1) == .orderedAscending }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach($store.settings.appRules) { $rule in
+                    AppRuleCompactRow(rule: $rule, store: store)
+                }
+            } header: {
+                HStack {
+                    Text("按应用自定义行为")
+                    Spacer()
+                    Menu("添加应用") {
+                        ForEach(runningApps, id: \.bundleID) { app in
+                            Button(app.name) {
+                                store.updateRule(for: app.bundleID, appName: app.name) { rule in
+                                    rule.triggerMode = .microIcon
+                                    rule.nativePopupStrategy = .autoMergeOrDock
+                                    rule.preferredPosition = .below
+                                }
+                            }
+                        }
+                    }
+                    .controlSize(.small)
+                    .fixedSize()
+                }
+            } footer: {
+                Text("工具条最右侧的设置按钮也可以随时为当前应用切换规则。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 500, height: 450)
+    }
+}
+
+private struct AppRuleCompactRow: View {
+    @Binding var rule: AppRule
+    @ObservedObject var store: SettingsStore
+    @State private var showDetail = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.spaceS) {
+            HStack(spacing: DesignTokens.spaceS) {
+                Text(rule.appName)
+                    .font(.body.weight(.medium))
+                Spacer()
+                Picker("", selection: Binding(
+                    get: { rule.triggerMode ?? store.settings.defaultTriggerMode },
+                    set: { rule.triggerMode = $0 }
+                )) {
+                    ForEach(TriggerMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 145)
+
+                Button {
+                    showDetail.toggle()
+                } label: {
+                    Image(systemName: showDetail ? "chevron.up" : "slider.horizontal.3")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+                .help("展开该应用的高级选项")
+
+                Button(role: .destructive) {
+                    store.removeRule(bundleID: rule.bundleIdentifier)
+                } label: {
+                    Image(systemName: "minus.circle")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.borderless)
+            }
+
+            if showDetail {
+                VStack(alignment: .leading, spacing: DesignTokens.spaceS) {
+                    Picker("自带浮层处理", selection: Binding(
+                        get: { rule.nativePopupStrategy ?? store.settings.nativePopupStrategy },
+                        set: { rule.nativePopupStrategy = $0 }
+                    )) {
+                        ForEach(NativePopupStrategy.allCases) { strat in
+                            Text(strat.displayName).tag(strat)
+                        }
+                    }
+                    Toggle("允许剪贴板兜底取词", isOn: Binding(
+                        get: { rule.allowPasteboardFallback ?? store.settings.enablePasteboardFallback },
+                        set: { rule.allowPasteboardFallback = $0 }
+                    ))
+                }
+                .font(.caption)
+                .padding(.leading, DesignTokens.spaceM)
+                .padding(.vertical, DesignTokens.spaceXS)
+            }
+        }
+    }
+}
+
+// MARK: - Diagnostics Sheet (Hidden under Advanced)
+
+private struct DiagnosticsSheetView: View {
+    @ObservedObject var store: SettingsStore
+    let onClose: () -> Void
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -546,39 +559,36 @@ private struct DiagnosticsSettingsPane: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Toggle("记录划词诊断日志（仅存内存，退出清空）", isOn: $store.settings.enableDiagnosticsCapture)
-                    .font(.caption)
+                Text("划词诊断日志")
+                    .font(.headline)
                 Spacer()
-                Button("清空") {
-                    store.diagnostics.removeAll()
-                }
-                .controlSize(.small)
+                Toggle("记录中", isOn: $store.settings.enableDiagnosticsCapture)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                Button("清空") { store.diagnostics.removeAll() }
+                    .controlSize(.small)
+                Button("完成", action: onClose)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
             }
-            .padding(.horizontal, DesignTokens.spaceL)
-            .padding(.vertical, DesignTokens.spaceM)
+            .padding(DesignTokens.spaceM)
 
             Divider()
 
-            if !store.settings.enableDiagnosticsCapture && store.diagnostics.isEmpty {
+            if store.diagnostics.isEmpty {
                 ContentUnavailableView(
-                    "诊断记录默认关闭",
-                    systemImage: "lock.shield",
-                    description: Text("开启上方开关后，切到任意应用划词即可实时查看取词层级、耗时与避障决策。")
-                )
-            } else if store.diagnostics.isEmpty {
-                ContentUnavailableView(
-                    "暂无触发记录",
-                    systemImage: "text.cursor",
-                    description: Text("切到任意应用选中一段文字，这里会显示取词层级与避障定位详情。")
+                    "暂无记录",
+                    systemImage: "waveform.path.ecg",
+                    description: Text("开启记录后去任意应用划词，即可查看取词方式、耗时与避障位置。")
                 )
             } else {
                 List(store.diagnostics) { ev in
-                    VStack(alignment: .leading, spacing: DesignTokens.spaceXS) {
+                    VStack(alignment: .leading, spacing: 3) {
                         HStack {
                             Text(Self.timeFormatter.string(from: ev.timestamp))
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
-                            Text(ev.appName).font(.subheadline.weight(.semibold))
+                            Text(ev.appName).font(.subheadline.weight(.medium))
                             Text("· \(ev.triggerReason)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -587,22 +597,14 @@ private struct DiagnosticsSettingsPane: View {
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(ev.durationMs > 120 ? .orange : .green)
                         }
-                        HStack(spacing: DesignTokens.spaceM) {
-                            Label(ev.method.rawValue, systemImage: "text.cursor")
-                                .font(.caption)
-                            Label("\(ev.obstacleSummary) → \(ev.placementSummary)", systemImage: "rectangle.on.rectangle.angled")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Text("「\(ev.textPreview)」")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.primary.opacity(0.8))
-                            .lineLimit(1)
+                        Text("\(ev.method.rawValue) · \(ev.obstacleSummary) → \(ev.placementSummary)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, DesignTokens.spaceXS)
+                    .padding(.vertical, 2)
                 }
             }
         }
-        .frame(width: 580, height: 480)
+        .frame(width: 520, height: 380)
     }
 }

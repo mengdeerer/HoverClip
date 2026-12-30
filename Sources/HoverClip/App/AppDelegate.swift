@@ -106,24 +106,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             mi.state = settingsStore.settings.defaultTriggerMode == mode ? .on : .off
             modeSubmenu.addItem(mi)
         }
-        let modeParent = NSMenuItem(title: "默认交互模式", action: nil, keyEquivalent: "")
+        let modeParent = NSMenuItem(title: "出现方式", action: nil, keyEquivalent: "")
         modeParent.submenu = modeSubmenu
         menu.addItem(modeParent)
 
-        let mergeSubmenu = NSMenu()
-        for strat in NativePopupStrategy.allCases {
-            let mi = NSMenuItem(title: strat.displayName, action: #selector(selectPopupStrategy(_:)), keyEquivalent: "")
-            mi.target = self
-            mi.representedObject = strat.rawValue
-            mi.state = settingsStore.settings.nativePopupStrategy == strat ? .on : .off
-            mergeSubmenu.addItem(mi)
-        }
-        let mergeParent = NSMenuItem(title: "应用浮层融合策略", action: nil, keyEquivalent: "")
-        mergeParent.submenu = mergeSubmenu
-        menu.addItem(mergeParent)
-
         let reloadItem = NSMenuItem(
-            title: "重新加载 PopClip 插件（当前 \(extensionManager.extensions.count) 个）",
+            title: "重新加载插件（\(extensionManager.extensions.count)）",
             action: #selector(reloadExtensions),
             keyEquivalent: "r"
         )
@@ -132,23 +120,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
-        let axOK = TextExtractor.isAccessibilityTrusted(prompt: false) && eventMonitor.isRunning
-        let axTitle: String
-        if !TextExtractor.isAccessibilityTrusted(prompt: false) {
-            axTitle = "辅助功能权限：未授权（点击前往）"
-        } else if !eventMonitor.isRunning {
-            axTitle = "全局监听未就绪（点击重试）"
-        } else {
-            axTitle = "辅助功能与监听：正常"
-        }
-        let axItem = NSMenuItem(title: axTitle, action: #selector(handleAccessibilityOrRetry), keyEquivalent: "")
-        axItem.target = self
-        if !axOK {
+        if !TextExtractor.isAccessibilityTrusted(prompt: false) || !eventMonitor.isRunning {
+            let axTitle = !TextExtractor.isAccessibilityTrusted(prompt: false)
+                ? "授予辅助功能权限…"
+                : "重试全局划词监听"
+            let axItem = NSMenuItem(title: axTitle, action: #selector(handleAccessibilityOrRetry), keyEquivalent: "")
+            axItem.target = self
             axItem.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
+            menu.addItem(axItem)
         }
-        menu.addItem(axItem)
 
-        let settingsItem = NSMenuItem(title: "偏好设置…", action: #selector(openSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: "设置…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
