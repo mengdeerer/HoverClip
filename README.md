@@ -68,6 +68,13 @@ open /Applications/HoverClip.app
 2. 切到任意浏览器、文档或笔记里选中一段文字，悬停角落小图标即可展开操作栏。
 3. 打开菜单栏图标 → **设置 → 操作**，点击「导入…」可手动导入 `.hoverclipext` 或兼容的 `.popclipext` 扩展包，也可粘贴自定义脚本片段。
 
+### 官方维护扩展
+
+仓库 [`Extensions/`](Extensions/README.md) 目录内置了 2 个开箱即用的效率扩展，可一键复制或手动导入：
+
+- **备忘录（`AppendToNotes.hoverclipext`）**：提供「文字到备忘录」（默认 `划词摘录`）与「截屏到备忘录」（默认 `划词截屏`）两个独立模式，分别静默追加、零额外配置，并自动保护含附件、富文本、链接或共享状态的原笔记。
+- **Gemini（`SendToGemini.hoverclipext`）**：一键将选中内容填入 Gemini 桌面端的新对话或当前对话（默认仅填入不自动发送，自动回车需在设置中显式开启）。
+
 ---
 
 <details>

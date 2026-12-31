@@ -1,0 +1,67 @@
+name:
+  en: Gemini
+  zh-Hans: Gemini
+identifier: com.hoverclip.ext.send-to-gemini
+description:
+  en: One-click send selected text to Gemini desktop app
+  zh-Hans: 一键将选中内容填入或发给 Gemini 桌面端
+icon: gemini-new.svg
+app:
+  name: Gemini
+  bundleIdentifiers:
+    - com.google.GeminiMacOS
+  checkInstalled: true
+options:
+  - identifier: autoSend
+    label:
+      en: Auto Send (Press Return)
+      zh-Hans: 自动回车发送（仅在确认输入框收到内容后）
+    type: boolean
+    defaultValue: false
+  - identifier: promptPrefix
+    label:
+      en: Prompt Prefix (Optional)
+      zh-Hans: 默认提示词前缀（可选）
+    type: string
+    defaultValue: ""
+  - identifier: includeSource
+    label:
+      en: Append Source URL
+      zh-Hans: 附带来源网页链接
+    type: boolean
+    defaultValue: false
+  - identifier: showNewChat
+    label:
+      en: Show New Chat Button
+      zh-Hans: 显示「新对话」按钮
+    type: boolean
+    defaultValue: true
+  - identifier: showCurrentChat
+    label:
+      en: Show Current Chat Button
+      zh-Hans: 显示「当前对话」按钮
+    type: boolean
+    defaultValue: true
+actions:
+  - identifier: gemini-new
+    title:
+      en: Gemini New Chat
+      zh-Hans: Gemini 新对话
+    icon: gemini-new.svg
+    requirements:
+      - text
+      - option-showNewChat=1
+    scriptInterpreter: /usr/bin/python3
+    shellScriptFile: send_new.py
+    after: show-status
+  - identifier: gemini-current
+    title:
+      en: Gemini Current Chat
+      zh-Hans: Gemini 当前对话
+    icon: gemini-current.svg
+    requirements:
+      - text
+      - option-showCurrentChat=1
+    scriptInterpreter: /usr/bin/python3
+    shellScriptFile: send_current.py
+    after: show-status

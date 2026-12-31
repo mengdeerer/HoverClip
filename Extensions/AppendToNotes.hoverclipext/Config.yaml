@@ -1,0 +1,105 @@
+name:
+  en: Apple Notes
+  zh-Hans: 备忘录
+identifier: com.hoverclip.ext.apple-notes
+description:
+  en: Save selected text or a clean screenshot to Apple Notes
+  zh-Hans: 独立提供「纯文字」与「纯截屏」两种模式写入 Mac 备忘录（分别追加，互不干扰）
+icon: symbol:square.and.pencil
+app:
+  name: Notes
+  bundleIdentifiers:
+    - com.apple.Notes
+  checkInstalled: true
+options:
+  - identifier: mode
+    label:
+      en: Write Mode
+      zh-Hans: 写入模式
+    type: multiple
+    defaultValue: append
+    values:
+      - append
+      - daily
+      - new
+    valueLabels:
+      - 追加到指定笔记
+      - 按天归档笔记
+      - 每次新建笔记
+  - identifier: noteTitle
+    label:
+      en: Text Note Title
+      zh-Hans: 纯文字笔记标题
+    type: string
+    defaultValue: 划词摘录
+  - identifier: screenshotNoteTitle
+    label:
+      en: Screenshot Note Title
+      zh-Hans: 纯截屏笔记标题
+    type: string
+    defaultValue: 划词截屏
+  - identifier: screenshotCaptureMode
+    label:
+      en: Screenshot Capture Mode
+      zh-Hans: 截屏方式
+    type: multiple
+    defaultValue: interactive
+    values:
+      - interactive
+      - window
+    valueLabels:
+      - 手动框选（按 Space 切整窗，Esc 取消）
+      - 自动截来源窗口（无录屏权限自动切框选）
+  - identifier: folderName
+    label:
+      en: Folder Name (Optional)
+      zh-Hans: 目标文件夹（留空用默认）
+    type: string
+    defaultValue: ""
+  - identifier: includeMeta
+    label:
+      en: Include Time & Source (Text Mode)
+      zh-Hans: 附带时间与来源（仅纯文字模式）
+    type: boolean
+    defaultValue: true
+  - identifier: openAfter
+    label:
+      en: Open Note After Saving
+      zh-Hans: 写入后打开备忘录
+    type: boolean
+    defaultValue: false
+  - identifier: showTextButton
+    label:
+      en: Show Text-Only Button
+      zh-Hans: 显示「文字到备忘录」按钮
+    type: boolean
+    defaultValue: true
+  - identifier: showScreenshotButton
+    label:
+      en: Show Screenshot-Only Button
+      zh-Hans: 显示「截屏到备忘录」按钮
+    type: boolean
+    defaultValue: true
+actions:
+  - identifier: notes-text
+    title:
+      en: Text to Notes
+      zh-Hans: 文字到备忘录
+    icon: symbol:square.and.pencil
+    requirements:
+      - text
+      - option-showTextButton=1
+    scriptInterpreter: /usr/bin/python3
+    shellScriptFile: append_text.py
+    after: show-status
+  - identifier: notes-screenshot
+    title:
+      en: Screenshot to Notes
+      zh-Hans: 截屏到备忘录
+    icon: symbol:camera.viewfinder
+    requirements:
+      - text
+      - option-showScreenshotButton=1
+    scriptInterpreter: /usr/bin/python3
+    shellScriptFile: capture_notes.py
+    after: show-status

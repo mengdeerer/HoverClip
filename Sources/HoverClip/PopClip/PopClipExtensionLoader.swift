@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import Darwin
 import Yams
 import os
 
@@ -1046,12 +1047,23 @@ public enum PopClipActionRunner {
             let finalScript = singlePassSubstitute(template: scriptTemplate, replacements: replacements)
 
             // Pass script via stdin (`osascript -`) so sensitive text/options never appear in `ps` argv!
+            let referencedEnvVars = Self.referencedTextEnvVars(in: scriptTemplate)
+            let envResult = buildEnvironment(
+                context: context,
+                matchedText: matchedText,
+                options: options,
+                allowStdinFallback: false,
+                preferredTextEnvVars: referencedEnvVars
+            )
+            if let missingVar = envResult.missingRequiredVar {
+                return .failure("选中文本超过 AppleScript 环境变量上限（512 KiB，无法传入 \(missingVar)）")
+            }
             return await runProcess(
                 executable: "/usr/bin/osascript",
                 arguments: ["-"],
                 stdinText: finalScript,
                 workingDirectory: ext.bundleURL,
-                env: buildEnvironment(context: context, matchedText: matchedText, options: options),
+                env: envResult.env,
                 after: action.after,
                 targetPID: context.pid
             )
@@ -1069,23 +1081,35 @@ public enum PopClipActionRunner {
                 return .failure("无法读取 Shell 脚本")
             }
 
+            let envResult = buildEnvironment(
+                context: context,
+                matchedText: matchedText,
+                options: options,
+                allowStdinFallback: true
+            )
             return await runProcess(
                 executable: execPath,
                 arguments: args,
                 stdinText: matchedText,
                 workingDirectory: ext.bundleURL,
-                env: buildEnvironment(context: context, matchedText: matchedText, options: options),
+                env: envResult.env,
                 after: action.after,
                 targetPID: context.pid
             )
 
         case .shortcut(let name):
+            let envResult = buildEnvironment(
+                context: context,
+                matchedText: matchedText,
+                options: options,
+                allowStdinFallback: true
+            )
             return await runProcess(
                 executable: "/usr/bin/shortcuts",
                 arguments: ["run", name],
                 stdinText: matchedText,
                 workingDirectory: ext.bundleURL,
-                env: buildEnvironment(context: context, matchedText: matchedText, options: options),
+                env: envResult.env,
                 after: action.after,
                 targetPID: context.pid
             )
@@ -1137,20 +1161,72 @@ public enum PopClipActionRunner {
             .replacingOccurrences(of: "\r", with: "\\r")
     }
 
-    private static func buildEnvironment(context: SelectionContext, matchedText: String, options: [String: Any]) -> [String: String] {
+    private static let maxEnvTotalTextBytes = 128 * 1024
+    private static let maxAppleScriptEnvTextBytes = 512 * 1024
+    private static let allTextEnvKeys = ["POPCLIP_TEXT", "POPCLIP_FULL_TEXT", "POPCLIP_URLENCODED_TEXT", "POPCLIP_HTML"]
+
+    private static func referencedTextEnvVars(in script: String) -> [String] {
+        allTextEnvKeys.filter { script.contains($0) }
+    }
+
+    private static func buildEnvironment(
+        context: SelectionContext,
+        matchedText: String,
+        options: [String: Any],
+        allowStdinFallback: Bool = true,
+        preferredTextEnvVars: [String] = []
+    ) -> (env: [String: String], missingRequiredVar: String?) {
         var env: [String: String] = [
             "PATH": ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
             "HOME": NSHomeDirectory(),
+            "TMPDIR": ProcessInfo.processInfo.environment["TMPDIR"] ?? NSTemporaryDirectory(),
             "LANG": ProcessInfo.processInfo.environment["LANG"] ?? "en_US.UTF-8",
-            "POPCLIP_TEXT": matchedText,
-            "POPCLIP_FULL_TEXT": context.text,
-            "POPCLIP_URLENCODED_TEXT": encodeQueryComponent(matchedText),
-            "POPCLIP_HTML": context.html ?? "",
             "POPCLIP_URL": context.detectedURLs.first ?? "",
             "POPCLIP_BROWSER_URL": context.browserURL ?? "",
             "POPCLIP_APP_NAME": context.appName,
             "POPCLIP_BUNDLE_IDENTIFIER": context.bundleIdentifier
         ]
+
+        // Budget env text safely below macOS ARG_MAX (~1 MiB).
+        // Prioritize any text env vars explicitly referenced by the script (e.g., AppleScript `system attribute`),
+        // then fill remaining vars within the remaining budget.
+        var budget = allowStdinFallback ? maxEnvTotalTextBytes : maxAppleScriptEnvTextBytes
+        let preferredSet = Set(preferredTextEnvVars)
+        let orderedKeys = preferredTextEnvVars + allTextEnvKeys.filter { !preferredSet.contains($0) }
+        var cachedEncoded: String?
+        var missingRequired: String?
+
+        func valueForKey(_ key: String) -> String? {
+            switch key {
+            case "POPCLIP_TEXT": return matchedText
+            case "POPCLIP_FULL_TEXT": return context.text
+            case "POPCLIP_URLENCODED_TEXT":
+                if matchedText.utf8.count > budget { return nil }
+                if let cachedEncoded { return cachedEncoded }
+                let enc = encodeQueryComponent(matchedText)
+                cachedEncoded = enc
+                return enc
+            case "POPCLIP_HTML": return context.html ?? ""
+            default: return nil
+            }
+        }
+
+        for key in orderedKeys {
+            if let val = valueForKey(key) {
+                let bytes = val.utf8.count
+                if bytes <= budget {
+                    env[key] = val
+                    budget -= bytes
+                    continue
+                }
+            }
+            if !allowStdinFallback && preferredSet.contains(key) {
+                missingRequired = missingRequired ?? key
+            } else if key == "POPCLIP_HTML" {
+                env[key] = ""
+            }
+        }
+
         for (k, v) in options {
             let safeKey = k.uppercased().map { $0.isLetter || $0.isNumber ? $0 : "_" }
             let envKey = "POPCLIP_OPTION_" + String(safeKey)
@@ -1160,7 +1236,7 @@ public enum PopClipActionRunner {
                 env[envKey] = "\(v)"
             }
         }
-        return env
+        return (env, missingRequired)
     }
 
     /// Deadlock-free, timeout-enforced, cancellable Process runner:
@@ -1228,6 +1304,9 @@ public enum PopClipActionRunner {
                 if let stdinText, let inPipe {
                     ioGroup.enter()
                     DispatchQueue.global(qos: .userInitiated).async {
+                        // Prevent SIGPIPE from killing the host when a child exits early without reading stdin!
+                        let fd = inPipe.fileHandleForWriting.fileDescriptor
+                        _ = fcntl(fd, F_SETNOSIGPIPE, 1)
                         if let data = stdinText.data(using: .utf8) {
                             try? inPipe.fileHandleForWriting.write(contentsOf: data)
                         }
