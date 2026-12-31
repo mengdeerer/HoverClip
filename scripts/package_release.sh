@@ -14,7 +14,7 @@ cd "$ROOT_DIR"
 swift run HoverClipVerify
 
 echo "[2/4] Building signed ${APP_NAME}.app..."
-./scripts/build_app.sh
+SIGN_IDENTITY="${SIGN_IDENTITY:--}" ./scripts/build_app.sh
 
 APP_BUNDLE="$ROOT_DIR/build/${APP_NAME}.app"
 rm -rf "$DIST_DIR"
