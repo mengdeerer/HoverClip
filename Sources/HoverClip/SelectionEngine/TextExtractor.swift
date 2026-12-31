@@ -358,7 +358,46 @@ public actor TextExtractor {
             }
         }
 
+        // Browser fallback: when focus is on an inline AXLink/AXStaticText inside a webpage,
+        // the enclosing AXWebArea often holds the actual AXSelectedText / AXSelectedTextMarkerRange.
+        var ancestor: AXUIElement? = copyAXElementAttribute(focused, kAXParentAttribute as CFString)
+        for _ in 0..<8 {
+            guard let node = ancestor else { break }
+            let role = copyStringAttribute(node, kAXRoleAttribute as CFString) ?? ""
+            if role == "AXWebArea" {
+                if let webSelected = copyStringAttribute(node, kAXSelectedTextAttribute as CFString),
+                   !webSelected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let rect = getSelectedTextRectAppKit(element: node)
+                    return .found(AXSelectionHit(text: webSelected, rectAppKit: rect, focusedElement: node, usedRangeSlice: false))
+                }
+                if let markerText = readTextMarkerRange(node),
+                   !markerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return .found(AXSelectionHit(text: markerText, rectAppKit: nil, focusedElement: node, usedRangeSlice: false))
+                }
+                break
+            }
+            ancestor = copyAXElementAttribute(node, kAXParentAttribute as CFString)
+        }
+
         return .notFound(axUnsupported: selStatus == .attributeUnsupported)
+    }
+
+    private func readTextMarkerRange(_ element: AXUIElement) -> String? {
+        var markerRange: AnyObject?
+        guard AXUIElementCopyAttributeValue(element, "AXSelectedTextMarkerRange" as CFString, &markerRange) == .success,
+              let rangeObj = markerRange else {
+            return nil
+        }
+        var textVal: AnyObject?
+        guard AXUIElementCopyParameterizedAttributeValue(
+            element,
+            "AXStringForTextMarkerRange" as CFString,
+            rangeObj,
+            &textVal
+        ) == .success else {
+            return nil
+        }
+        return textVal as? String
     }
 
     private func getSelectedTextRectAppKit(element: AXUIElement) -> CGRect? {
